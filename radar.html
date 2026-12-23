@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Irrewarra 3249 Live Radar, Wind &amp; Range Rings</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Arial, Helvetica, sans-serif; }
+  html, body {
+    width: 100vw;
+    height: 100vh;
+    background: #0B0E11;
+    overflow: hidden;
+    cursor: none;
+    position: relative;
+  }
+
+  iframe {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    /* Pushes Windy's bottom timeline bar cleanly off-screen */
+    height: calc(100vh + 62px);
+    border: none;
+    display: block;
+    pointer-events: none;
+  }
+
+  #radar-frame {
+    z-index: 1;
+    filter: brightness(0.82) contrast(1.28) saturate(1.15);
+  }
+
+  #wind-frame {
+    z-index: 2;
+    opacity: 0.90;
+    mix-blend-mode: screen;
+    filter: grayscale(1) contrast(1.85) brightness(1.2);
+  }
+
+  /* Transparent Distance Range Rings Overlay */
+  #range-overlay {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    z-index: 3;
+    pointer-events: none;
+  }
+
+    .range-circle {
+    fill: none;
+    stroke: rgba(0, 0, 0, 0.85);
+    stroke-width: 1.75;
+    stroke-dasharray: 6 5;
+  }
+
+  .range-label {
+    fill: rgba(0, 0, 0, 0.90);
+    stroke: rgba(255, 255, 255, 0.55);
+    stroke-width: 0.4;
+    paint-order: stroke;
+    font-size: 21px;
+    font-weight: 1000;
+    letter-spacing: 1px;
+    
+  }
+
+  .center-crosshair {
+    stroke: rgba(0, 0, 0, 0.90);
+    stroke-width: 2;
+  }
+</style>
+</head>
+<body>
+  <iframe id="radar-frame" allowfullscreen></iframe>
+  <iframe id="wind-frame" allowfullscreen></iframe>
+
+  <!-- Geodesically Scaled 10km, 25km & 50km Range Rings (Zoom 11 @ -38.30°S) -->
+  <svg id="range-overlay"></svg>
+
+<script>
+  const LAT = -38.300;
+  const LON = 143.635;
+  const ZOOM = 11;
+
+  function buildWindyUrl(overlayType) {
+    const host = "embed.windy" + ".com";
+    const url = new URL("https://" + host + "/embed.html");
+
+    url.searchParams.set("type", "map");
+    url.searchParams.set("location", "coordinates");
+    url.searchParams.set("lat", LAT);
+    url.searchParams.set("lon", LON);
+    url.searchParams.set("detailLat", LAT);
+    url.searchParams.set("detailLon", LON);
+    url.searchParams.set("zoom", ZOOM);
+    url.searchParams.set("level", "surface");
+    url.searchParams.set("overlay", overlayType);
+    url.searchParams.set("product", overlayType === "radar" ? "radar" : "ecmwf");
+    url.searchParams.set("menu", "");
+    url.searchParams.set("message", "false");
+    url.searchParams.set("marker", "");
+    url.searchParams.set("calendar", "now");
+    url.searchParams.set("pressure", "false");
+    url.searchParams.set("detail", "");
+    url.searchParams.set("metricWind", "km/h");
+    url.searchParams.set("metricTemp", "°C");
+    url.searchParams.set("metricRain", "mm");
+    url.searchParams.set("radarRange", "-1");
+    url.searchParams.set("play", overlayType === "radar" ? "1" : "0");
+    return url.href;
+  }
+
+  const radarFrame = document.getElementById("radar-frame");
+  const windFrame = document.getElementById("wind-frame");
+
+  function loadLayers() {
+    radarFrame.src = buildWindyUrl("radar");
+    windFrame.src = buildWindyUrl("wind");
+  }
+
+  function renderRangeRings() {
+    const svg = document.getElementById("range-overlay");
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const cx = w / 2;
+    const cy = (h + 62) / 2;
+
+    const metersPerPixel = (156543.03392 * Math.cos((LAT * Math.PI) / 180)) / Math.pow(2, ZOOM);
+    const distancesKm = new Array(10, 25, 50);
+
+    let markup = `
+      <line x1="${cx - 7}" y1="${cy}" x2="${cx + 7}" y2="${cy}" class="center-crosshair" />
+      <line x1="${cx}" y1="${cy - 7}" x2="${cx}" y2="${cy + 7}" class="center-crosshair" />
+    `;
+
+    distancesKm.forEach(km => {
+      const r = (km * 1000) / metersPerPixel;
+      markup += `<circle cx="${cx}" cy="${cy}" r="${r.toFixed(1)}" class="range-circle" />`;
+
+      if (cy - r > 18) {
+        markup += `<text x="${cx}" y="${(cy - r - 6).toFixed(1)}" class="range-label">${km} KM</text>`;
+      } else {
+        markup += `<text x="${(cx + r - 24).toFixed(1)}" y="${cy - 6}" class="range-label">${km} KM</text>`;
+      }
+    });
+
+    svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+    svg.innerHTML = markup;
+  }
+
+  loadLayers();
+  renderRangeRings();
+
+  window.addEventListener("resize", renderRangeRings);
+  setInterval(loadLayers, 10 * 60 * 1000);
+</script>
+</body>
+</html>
